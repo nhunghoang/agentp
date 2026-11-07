@@ -1,6 +1,10 @@
 from setuptools import setup, find_packages 
 
-VERSION = '0.0.8'
+## the PyPI project page shows the README
+with open('README.md', encoding='utf-8') as f:
+    LONG_DESCRIPTION = f.read()
+
+VERSION = '0.2.0'
 DESCRIPTION = 'Associating Gene Expression to Neuroimaging Traits Pipeline (AGENT-P)'
 
 setup(
@@ -8,8 +12,10 @@ setup(
     version=VERSION, 
     author='Nhung Hoang', 
     author_email='nhung.hoang@vanderbilt.edu', 
-    url='https://github.com/nhunghoang/neurogen',
+    url='https://github.com/nhunghoang/agentp',
     description=DESCRIPTION, 
+    long_description=LONG_DESCRIPTION,
+    long_description_content_type='text/markdown',
     license='MIT',
     python_requires=">=3.9",   # importlib.resources.files (Static.py)
     classifiers=[
