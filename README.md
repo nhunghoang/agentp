@@ -11,14 +11,14 @@ It predicts how much each gene is expressed in the brain from a person's genotyp
 
 AGENT-P can also separately run a GWAS with REGENIE, combine the results of all models into one p-value per gene as meta-analysis TWAS (ACAT), and make Manhattan and Miami plots.
 
-**Try it online:** [example in Google Colab](https://colab.research.google.com/github/nhunghoang/agentp/blob/agentp-update-20261105/example/colab_example.ipynb) &nbsp;·&nbsp; **PyPI:** [agentp](https://pypi.org/project/agentp/)
+**Try it online:** [example in Google Colab](https://colab.research.google.com/github/nhunghoang/agentp/blob/main/example/colab_example.ipynb) &nbsp;·&nbsp; **PyPI:** [agentp](https://pypi.org/project/agentp/)
 
 ## Quick start
 
 AGENT-P runs on Linux and macOS. Install it with conda, which also installs the programs it uses (PLINK 2, bgenix, REGENIE, and R for FUSION):
 
 ```bash
-git clone -b agentp-update-20261105 https://github.com/nhunghoang/agentp.git
+git clone -b main https://github.com/nhunghoang/agentp.git
 cd agentp
 conda env create -f environment.yml      # on a Mac with an Apple chip: CONDA_SUBDIR=osx-64 conda env create -f environment.yml
 conda activate agentp
