@@ -6,6 +6,9 @@ collect_twas() merges the per-model TWAS outputs of one phenotype
 with one p-value column per approach-region model set, and adds a
 meta-analysis p-value per gene from the Aggregated Cauchy Association
 Test (ACAT; Liu et al., 2019, AJHG).
+
+find_loci() groups the significant genes of such a table into loci, i.e. genes that
+lie close together on a chromosome and may reflect the same association signal.
 '''
 
 import os
@@ -15,7 +18,7 @@ import pandas as pd
 from scipy.stats import cauchy
 
 from .Static import TAB, MSG
-from .Static import Models
+from .Static import Models, Paths
 
 '''
 Aggregated Cauchy Association Test.
@@ -115,3 +118,77 @@ def collect_twas(project, phen, twas_type='stwas', approaches=None, \
         print(f'{TAB}Saved to {out_file}')
 
     return table
+
+'''
+Group significant genes into loci by genomic distance.
+
+Genes passing the Bonferroni threshold (alpha / number of genes with a p-value) are sorted
+by position; a gene joins the current locus if it starts within max_gap bp of the furthest
+end of that locus, and starts a new locus otherwise. Nearby genes are often significant
+together because of LD, so the number of loci is a better summary of distinct associated
+regions than the number of genes. Loci are based on distance only: genes in one locus do
+not necessarily share a signal, and long-range LD can link genes in different loci.
+
+pvals:    Series of p-values indexed by Ensembl gene ID, e.g. table['sTWAS_ACAT']
+alpha:    family-wise error rate for the Bonferroni threshold (default 0.05)
+max_gap:  maximum distance (bp) between neighboring genes of a locus (default 1 Mb)
+out_file: save the result to this .csv file
+
+Returns one row per significant gene, indexed by gene and sorted by position, with columns
+gene_name, chr, start, end (GTEx v8, GRCh38), pvalue, locus (1, 2, ...), locus_start,
+locus_end, and locus_genes (number of significant genes in the locus). Significant genes
+without a position are kept at the end, with no locus.
+'''
+def find_loci(pvals, alpha=0.05, max_gap=1e6, out_file=None):
+    if not isinstance(pvals, pd.Series):
+        msg = f'{MSG}LOCUS ERROR: pvals must be a pandas Series of p-values indexed by gene'
+        sys.exit(msg)
+    if max_gap < 0:
+        msg = f'{MSG}LOCUS ERROR: max_gap must be >= 0'
+        sys.exit(msg)
+
+    pvals = pvals.dropna().astype(float)
+    pvals.index = pd.Index(pvals.index.astype(str)).str.split('.').str[0]
+    pvals = pvals[~pvals.index.duplicated()]
+    if len(pvals) == 0:
+        msg = f'{MSG}LOCUS ERROR: no p-values'
+        sys.exit(msg)
+    sig = pvals[pvals <= alpha / len(pvals)]
+
+    pos = pd.read_csv(Paths.GENE_POSITIONS, usecols=['chr', 'start', 'end', 'gene_id', 'gene_name'], \
+                      dtype={'chr': 'Int64', 'start': 'Int64', 'end': 'Int64'})
+    pos = pos.drop_duplicates('gene_id').set_index('gene_id')[['gene_name', 'chr', 'start', 'end']]
+    genes = pos.reindex(sig.index)
+    genes.index.name = 'gene'
+    genes['pvalue'] = sig
+    genes = genes.sort_values(['chr', 'start', 'end'])      ## genes without a position go last
+
+    ## walk along each chromosome, extending the current locus or starting a new one
+    loci = []
+    n_loci, last_chr, last_end = 0, None, None
+    for chrom, start, end in zip(genes['chr'], genes['start'], genes['end']):
+        if pd.isna(chrom):
+            loci.append(pd.NA)
+            continue
+        if (chrom != last_chr) or (start - last_end > max_gap):
+            n_loci += 1
+            last_chr, last_end = chrom, end
+        last_end = max(last_end, end)
+        loci.append(n_loci)
+    genes['locus'] = pd.array(loci, dtype='Int64')
+
+    by_locus = genes.groupby('locus')
+    genes['locus_start'] = genes['locus'].map(by_locus['start'].min()).astype('Int64')
+    genes['locus_end'] = genes['locus'].map(by_locus['end'].max()).astype('Int64')
+    genes['locus_genes'] = genes['locus'].map(by_locus.size()).astype('Int64')
+
+    print(f'{MSG}{len(genes)} significant genes (of {len(pvals)}) in {n_loci} loci')
+    n_missing = int(genes['locus'].isna().sum())
+    if n_missing > 0:
+        print(f'{TAB}WARNING: {n_missing} significant genes have no position and are not assigned to a locus')
+
+    if out_file is not None:
+        genes.to_csv(out_file)
+        print(f'{TAB}Saved to {out_file}')
+
+    return genes
